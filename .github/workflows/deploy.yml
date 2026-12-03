@@ -57,14 +57,12 @@ jobs:
           ' trivy-report.json)
           echo "findings=$COUNT" >> "$GITHUB_OUTPUT"
           echo "Detected findings: $COUNT"
-
       # Prints the results as tables in the job log
       # and in the run's Summary page
       - name: Show Scan Results Table
         shell: bash
         run: |
           REPORT=trivy-report.json
-
           VULNS=$(jq -r '
             .Results[]? | .Target as $t |
             (.Vulnerabilities // [])[] |
@@ -72,14 +70,12 @@ jobs:
              .InstalledVersion, (.FixedVersion // "-"),
              .Severity] | @tsv
           ' "$REPORT")
-
           MISCONFIGS=$(jq -r '
             .Results[]? | .Target as $t |
             (.Misconfigurations // [])[] |
             [$t, .ID, .Type, .Severity,
              ((.Title // "-") | .[0:70])] | @tsv
           ' "$REPORT")
-
           # ---------- Table in job log ----------
           echo "==================== VULNERABILITIES ===================="
           if [ -n "$VULNS" ]; then
@@ -88,7 +84,6 @@ jobs:
           else
             echo "No HIGH/CRITICAL vulnerabilities found."
           fi
-
           echo ""
           echo "==================== MISCONFIGURATIONS =================="
           if [ -n "$MISCONFIGS" ]; then
@@ -97,7 +92,6 @@ jobs:
           else
             echo "No HIGH/CRITICAL misconfigurations found."
           fi
-
           # ---------- Table in run Summary page ----------
           {
             echo "## Trivy Scan Results"
@@ -122,7 +116,6 @@ jobs:
               echo "No HIGH/CRITICAL misconfigurations found."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
-
       - name: Upload Trivy Report
         uses: actions/upload-artifact@v4
         with:
@@ -143,12 +136,16 @@ jobs:
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
       needs.security-scan.outputs.findings != '0'
-
     runs-on: ubuntu-latest
 
     permissions:
       contents: write
       pull-requests: write
+
+    env:
+      # Gemini CLI refuses to run headless in an untrusted folder.
+      # The runner workspace is a fresh checkout of this repo.
+      GEMINI_CLI_TRUST_WORKSPACE: 'true'
 
     steps:
 
@@ -193,18 +190,21 @@ jobs:
             If a vulnerability has no reliable fix,
             leave it unchanged and explain why.
             Run relevant tests after modifications.
-
       # =================================
       # PROJECT VALIDATION
       # =================================
 
       - name: Install Node Dependencies
-        if: hashFiles('package-lock.json') != ''
+        if: hashFiles('backend/package-lock.json') != ''
+        working-directory: backend
         run: npm ci
 
-      - name: Run Node Tests
-        if: hashFiles('package.json') != ''
-        run: npm test --if-present
+      - name: Build and Test Backend
+        if: hashFiles('backend/package.json') != ''
+        working-directory: backend
+        run: |
+          npm run build --if-present
+          npm test --if-present
 
       # =================================
       # SECURITY RESCAN
@@ -236,27 +236,21 @@ jobs:
 
           commit-message: |
             security: remediate vulnerabilities using Gemini
-
           title: |
             [AI Security] Gemini Vulnerability Remediation
-
           body: |
             ## AI Security Remediation
             Gemini AI analyzed the Trivy security report
             and proposed remediation changes.
-
             ### Original Findings
             ${{ needs.security-scan.outputs.findings }}
             HIGH / CRITICAL findings.
-
             ### Validation
             - Dependency installation completed.
             - Available Node.js tests executed.
             - Trivy security rescan passed.
-
             ### Review
             - Review all AI-generated modifications.
             - Verify package compatibility.
             - Confirm security findings are resolved.
-
             Human approval is required before merging.
