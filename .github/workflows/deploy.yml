@@ -25,7 +25,7 @@ jobs:
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
 
       - name: Run Trivy Scanner
         uses: aquasecurity/trivy-action@v0.36.0
@@ -58,8 +58,73 @@ jobs:
           echo "findings=$COUNT" >> "$GITHUB_OUTPUT"
           echo "Detected findings: $COUNT"
 
+      # Prints the results as tables in the job log
+      # and in the run's Summary page
+      - name: Show Scan Results Table
+        shell: bash
+        run: |
+          REPORT=trivy-report.json
+
+          VULNS=$(jq -r '
+            .Results[]? | .Target as $t |
+            (.Vulnerabilities // [])[] |
+            [$t, .VulnerabilityID, .PkgName,
+             .InstalledVersion, (.FixedVersion // "-"),
+             .Severity] | @tsv
+          ' "$REPORT")
+
+          MISCONFIGS=$(jq -r '
+            .Results[]? | .Target as $t |
+            (.Misconfigurations // [])[] |
+            [$t, .ID, .Type, .Severity,
+             ((.Title // "-") | .[0:70])] | @tsv
+          ' "$REPORT")
+
+          # ---------- Table in job log ----------
+          echo "==================== VULNERABILITIES ===================="
+          if [ -n "$VULNS" ]; then
+            { printf 'TARGET\tID\tPACKAGE\tINSTALLED\tFIXED\tSEVERITY\n'
+              echo "$VULNS"; } | column -t -s $'\t'
+          else
+            echo "No HIGH/CRITICAL vulnerabilities found."
+          fi
+
+          echo ""
+          echo "==================== MISCONFIGURATIONS =================="
+          if [ -n "$MISCONFIGS" ]; then
+            { printf 'TARGET\tID\tTYPE\tSEVERITY\tTITLE\n'
+              echo "$MISCONFIGS"; } | column -t -s $'\t'
+          else
+            echo "No HIGH/CRITICAL misconfigurations found."
+          fi
+
+          # ---------- Table in run Summary page ----------
+          {
+            echo "## Trivy Scan Results"
+            echo ""
+            echo "**Total HIGH/CRITICAL findings:** ${{ steps.check.outputs.findings }}"
+            echo ""
+            echo "### Vulnerabilities"
+            if [ -n "$VULNS" ]; then
+              echo "| Target | ID | Package | Installed | Fixed | Severity |"
+              echo "|---|---|---|---|---|---|"
+              echo "$VULNS" | awk -F'\t' '{print "| "$1" | "$2" | "$3" | "$4" | "$5" | "$6" |"}'
+            else
+              echo "No HIGH/CRITICAL vulnerabilities found."
+            fi
+            echo ""
+            echo "### Misconfigurations"
+            if [ -n "$MISCONFIGS" ]; then
+              echo "| Target | ID | Type | Severity | Title |"
+              echo "|---|---|---|---|---|"
+              echo "$MISCONFIGS" | sed 's/|/\\|/g' | awk -F'\t' '{print "| "$1" | "$2" | "$3" | "$4" | "$5" |"}'
+            else
+              echo "No HIGH/CRITICAL misconfigurations found."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload Trivy Report
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v4
         with:
           name: trivy-report
           path: trivy-report.json
@@ -88,10 +153,10 @@ jobs:
     steps:
 
       - name: Checkout Repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
 
       - name: Download Trivy Report
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@v4
         with:
           name: trivy-report
           path: security-reports
