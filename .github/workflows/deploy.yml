@@ -9,7 +9,7 @@ on:
     branches:
       - main
 
-# Default permissions: read-only
+# Default permissions
 permissions:
   contents: read
 
@@ -63,25 +63,132 @@ jobs:
           echo "findings=$COUNT" >> "$GITHUB_OUTPUT"
           echo "Detected HIGH/CRITICAL findings: $COUNT"
 
-      - name: Show Scan Results
+      # =====================================
+      # DISPLAY SCAN RESULTS IN TABLE FORMAT
+      # =====================================
+
+      - name: Show Scan Results Table
         shell: bash
         run: |
-          echo "## Trivy Security Scan" >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
+          REPORT="trivy-report.json"
 
-          jq -r '
-            .Results[]? |
-            .Target as $target |
-            (
-              (.Vulnerabilities // []) +
-              (.Misconfigurations // [])
-            )[]? |
+          VULNS=$(jq -r '
+            .Results[]? | .Target as $target |
+            (.Vulnerabilities // [])[] |
             select(
               .Severity == "HIGH" or
               .Severity == "CRITICAL"
             ) |
-            "| \($target) | \(.Severity) | \(.VulnerabilityID // .ID // "-") | \(.Title // .PkgName // "-") |"
-          ' trivy-report.json >> "$GITHUB_STEP_SUMMARY"
+            [
+              $target,
+              .VulnerabilityID,
+              .PkgName,
+              .InstalledVersion,
+              (.FixedVersion // "-"),
+              .Severity
+            ] | @tsv
+          ' "$REPORT")
+
+          MISCONFIGS=$(jq -r '
+            .Results[]? | .Target as $target |
+            (.Misconfigurations // [])[] |
+            select(
+              .Severity == "HIGH" or
+              .Severity == "CRITICAL"
+            ) |
+            [
+              $target,
+              .ID,
+              .Type,
+              .Severity,
+              (.Title // "-")
+            ] | @tsv
+          ' "$REPORT")
+
+          # =====================================
+          # TERMINAL: VULNERABILITIES
+          # =====================================
+
+          echo ""
+          echo "==================== VULNERABILITIES ===================="
+
+          if [ -n "$VULNS" ]; then
+            {
+              printf 'TARGET\tID\tPACKAGE\tINSTALLED\tFIXED\tSEVERITY\n'
+              echo "$VULNS"
+            } | column -t -s $'\t'
+          else
+            echo "No HIGH/CRITICAL vulnerabilities found."
+          fi
+
+          # =====================================
+          # TERMINAL: MISCONFIGURATIONS
+          # =====================================
+
+          echo ""
+          echo "==================== MISCONFIGURATIONS =================="
+
+          if [ -n "$MISCONFIGS" ]; then
+            {
+              printf 'TARGET\tID\tTYPE\tSEVERITY\tTITLE\n'
+              echo "$MISCONFIGS"
+            } | column -t -s $'\t'
+          else
+            echo "No HIGH/CRITICAL misconfigurations found."
+          fi
+
+          # =====================================
+          # GITHUB ACTIONS SUMMARY
+          # =====================================
+
+          {
+            echo "## Trivy Security Scan Results"
+            echo ""
+            echo "**Total HIGH/CRITICAL findings:** ${{ steps.check.outputs.findings }}"
+            echo ""
+
+            # Vulnerability table
+            echo "### Vulnerabilities"
+            echo ""
+
+            if [ -n "$VULNS" ]; then
+              echo "| Target | Vulnerability ID | Package | Installed | Fixed | Severity |"
+              echo "|---|---|---|---|---|---|"
+
+              echo "$VULNS" |
+                awk -F '\t' '{
+                  gsub(/\|/, "\\|", $1);
+                  gsub(/\|/, "\\|", $2);
+                  gsub(/\|/, "\\|", $3);
+                  print "| " $1 " | " $2 " | " $3 " | " $4 " | " $5 " | " $6 " |"
+                }'
+            else
+              echo "No HIGH/CRITICAL vulnerabilities found."
+            fi
+
+            echo ""
+
+            # Misconfiguration table
+            echo "### Misconfigurations"
+            echo ""
+
+            if [ -n "$MISCONFIGS" ]; then
+              echo "| Target | ID | Type | Severity | Title |"
+              echo "|---|---|---|---|---|"
+
+              echo "$MISCONFIGS" |
+                awk -F '\t' '{
+                  gsub(/\|/, "\\|", $1);
+                  gsub(/\|/, "\\|", $2);
+                  gsub(/\|/, "\\|", $3);
+                  gsub(/\|/, "\\|", $5);
+                  print "| " $1 " | " $2 " | " $3 " | " $4 " | " $5 " |"
+                }'
+            else
+              echo "No HIGH/CRITICAL misconfigurations found."
+            fi
+
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Trivy Report
         uses: actions/upload-artifact@v4
@@ -106,8 +213,7 @@ jobs:
 
     runs-on: ubuntu-latest
 
-    # IMPORTANT: Permissions required to push a branch
-    # and create a pull request.
+    # Required permissions for branch push and PR creation
     permissions:
       contents: write
       pull-requests: write
@@ -228,8 +334,7 @@ jobs:
                  backend/node_modules \
                  backend/dist
 
-          # Remove Gemini CLI-generated command files.
-          # Preserve any other repository configuration.
+          # Remove Gemini-generated command files
           if [ -d .gemini/commands ]; then
             rm -rf .gemini/commands
           fi
@@ -244,17 +349,11 @@ jobs:
       - name: Create Security Remediation PR
         id: create-pr
         uses: peter-evans/create-pull-request@v7
-
         with:
-          # GitHub Actions token with explicit permissions
           token: ${{ github.token }}
 
-          # Target branch
           base: main
-
-          # AI-generated remediation branch
           branch: ai/gemini-security-fixes
-
           delete-branch: true
 
           commit-message: |
@@ -288,6 +387,10 @@ jobs:
             - Confirm security findings are resolved.
             - Run additional application tests.
             - Human approval is required before merging.
+
+      # =====================================
+      # DISPLAY PULL REQUEST RESULT
+      # =====================================
 
       - name: Display Pull Request Result
         if: always()
