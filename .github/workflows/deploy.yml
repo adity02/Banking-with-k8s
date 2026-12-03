@@ -219,6 +219,24 @@ jobs:
           severity: HIGH,CRITICAL
           format: table
           exit-code: '1'
+          # Keep Trivy's ~1.8 GB DB cache OUT of the repo folder,
+          # otherwise create-pull-request tries to commit it.
+          cache-dir: ${{ runner.temp }}/trivy-cache
+
+      # =================================
+      # CLEAN UP BUILD / SCAN LEFTOVERS
+      # =================================
+
+      - name: Remove Generated Files Before PR
+        run: |
+          rm -rf .cache \
+                 security-reports \
+                 gemini-artifacts \
+                 trivy-report.json \
+                 backend/node_modules \
+                 backend/dist
+          echo "Files that will go into the PR:"
+          git status --porcelain
 
       # =================================
       # CREATE REMEDIATION PR
