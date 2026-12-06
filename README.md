@@ -28,6 +28,17 @@ Prerequisites: Node.js 20+, MySQL 8.
 
 Open http://localhost:5173, create an account, then deposit, withdraw or send money. New users get a checking and a savings account (balance 0).
 
+## Run the full stack with Docker Compose
+Copy `.env.example` to `.env` and replace the example passwords and JWT secret. Then, from the project root, build and start the frontend, API, and MySQL database together:
+```sh
+docker compose up --build
+```
+Open http://localhost:8080 for the frontend; the API is available at http://localhost:4000. The database is initialized from `database/schema.sql` and persisted in a Docker volume. Stop the services with:
+```sh
+docker compose down
+```
+To use a different API URL, set `VITE_API_URL` in `.env` and rebuild. This URL must be reachable by the user's browser. Do not use the example secrets for production.
+
 ## API routes
 All routes except health/auth need `Authorization: Bearer <token>`; users only ever see their own data.
 - `GET /api/health` database health check
