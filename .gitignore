@@ -1,2 +1,24 @@
+@"
+# Terraform
+**/.terraform/
+**/*.tfstate
+**/*.tfstate.*
+**/*.tfplan
+**/terraform.tfvars
+**/*.auto.tfvars
+
+# Keep Terraform lock files
+!**/.terraform.lock.hcl
+
+# Node.js
+node_modules/
+
+# Build artifacts
+backend/dist/
+frontend/dist/
+
+# Environment files
 .env
-node_modules
+.env.*
+!.env.example
+"@ | Set-Content .gitignore
