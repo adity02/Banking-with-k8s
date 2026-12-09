@@ -10,6 +10,7 @@ on:
 # Default permissions
 permissions:
   contents: read
+  id-token: write
 
 jobs:
   terraform-eks-deploy:
@@ -23,7 +24,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Configure AWS Credentials for China region audience
+      - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v6.3.2
         with:
           audience: sts.amazonaws.com.cn
