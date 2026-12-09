@@ -28,7 +28,6 @@ jobs:
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v6.3.2
         with:
-          audience: sts.amazonaws.com.cn
           aws-region: ap-south-1
           role-to-assume: arn:aws:iam::438465133983:role/githubActions
 
