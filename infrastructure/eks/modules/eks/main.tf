@@ -1,6 +1,10 @@
 
-# Current AWS identity
+# Resolve the IAM role behind the current AWS session.
 data "aws_caller_identity" "current" {}
+
+data "aws_iam_session_context" "current" {
+  arn = data.aws_caller_identity.current.arn
+}
 
 locals {
   cluster_name = "${var.project_name}-${var.environment}"
@@ -196,7 +200,7 @@ resource "aws_eks_addon" "coredns" {
 
 resource "aws_eks_access_entry" "terraform_admin" {
   cluster_name  = aws_eks_cluster.main.name
-  principal_arn = data.aws_caller_identity.current.arn
+  principal_arn = data.aws_iam_session_context.current.issuer_arn
   type          = "STANDARD"
 }
 
